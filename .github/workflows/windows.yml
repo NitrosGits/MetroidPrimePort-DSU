@@ -42,7 +42,25 @@ jobs:
         with:
           arch: ${{ matrix.arch }}
 
-      - uses: hendrikmuhs/ccache-action@f09c25b45002a07be2955cbe52e8cee55643f89d # v1.2.24
+      # The x64 image ships LLVM 20, but the Visual Studio 18 standard library
+      # refuses clang-cl older than 22 (STL1000). Install LLVM 22, the version the
+      # Arm64 image already ships, and put it first on PATH.
+      - name: Install LLVM 22 (x64)
+        if: matrix.arch == 'x64'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ProgressPreference = 'SilentlyContinue'
+          $version = '22.1.8'
+          $installer = Join-Path $env:RUNNER_TEMP "LLVM-$version-win64.exe"
+          Invoke-WebRequest -Uri "https://github.com/llvm/llvm-project/releases/download/llvmorg-$version/LLVM-$version-win64.exe" -OutFile $installer
+          $dir = 'C:\LLVM22'
+          $install = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$dir" -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "LLVM $version installer exited with $($install.ExitCode)" }
+          & "$dir\bin\clang-cl.exe" --version
+          "$dir\bin" >> $env:GITHUB_PATH
+
+      - uses: hendrikmuhs/ccache-action@d13549f86cd58e3d99fb3f66158fef93990948af # v1.2.28
         with:
           key: ${{ runner.os }}-clangcl${{ matrix.suffix }}
           # Objects this build did not use are dropped before saving.
